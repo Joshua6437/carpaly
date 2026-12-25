@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Roller CarPlay</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="CarPlay">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@400;500;600&family=SF+Pro+Text:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #000000;
+    --tile-bg: #1c1c1e;
+    --tile-border: #2c2c2e;
+    --accent: #007aff;
+    --spotify-green: #1db954;
+    --spotify-green-dark: #1aa34a;
+    --text: #ffffff;
+    --text-secondary: #a6a6a6;
+    --danger: #ff3b30;
+    --success: #34c759;
+    --warning: #ffcc00;
+    --island-bg: #1c1c1e;
+    --island-border: #2c2c2e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; background: var(--bg); color: var(--text); font-family: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Sego UI", Roboto, sans-serif; overflow: hidden; }
+
+  /* ---------- Statusleiste ---------- */
+  header { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid #1c1c1e; flex-shrink: 0; background: #000; z-index: 10; }
+  .clock { font-size: 20px; font-variant-numeric: tabular-nums; font-weight: 400; letter-spacing: -0.5px; }
+  .status-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+
+  /* ---------- Dynamic Island (links) ---------- */
+  .dynamic-island {
+    position: fixed;
+    left: 12px;
+    top: 60px;
+    width: 130px;
+    background: var(--island-bg);
+    border: 1px solid var(--island-border);
+    border-radius: 30px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 20;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    backdrop-filter: blur(10px);
+  }
+  .island-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .island-label { font-size: 11px; color: var(--text-secondary); font-weight: 400; white-space: nowrap; }
+  .island-value { font-size: 14px; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+  .island-icon { font-size: 16px; width: 16px; text-align: center; }
+  .island-divider { height: 1px; background: var(--island-border); width: 100%; }
+
+  @media (orientation: landscape) and (min-width: 700px) {
+    .dynamic-island {
+      left: 20px;
+      top: 74px;
+      width: 150px;
+      padding: 12px 16px;
+      border-radius: 34px;
+    }
+    .island-value { font-size: 16px; }
+    .island-label { font-size: 12px; }
+  }
+
+  /* ---------- Dashboard (Startseite) ---------- */
+  .dashboard { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding-left: 156px; }
+  .dashboard-main { flex: 1; padding: 16px 12px 12px; display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; overflow-y: auto; }
+
+  .tile-map { grid-column: 1; grid-row: 1 / -1; background: #0a0a0a; border-radius: 16px; border: 1px solid var(--tile-border); display: flex; flex-direction: column; overflow: hidden; }
+  .map-header { padding: 12px 16px; border-bottom: 1px solid var(--tile-border); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.3); }
+  .map-title { font-size: 16px; font-weight: 600; }
+  .map-sub { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+  .map-content { flex: 1; display: flex; align-items: center; justify-content: center; background: #050505; }
+  .map-placeholder { font-size: 14px; color: #444; text-align: center; padding: 20px; }
+
+  .tile-music { grid-column: 2; grid-row: 1; background: var(--tile-bg); border-radius: 16px; border: 1px solid var(--tile-border); display: flex; flex-direction: column; overflow: hidden; cursor: pointer; }
+  .tile-music:active { background: #2a2a2a; }
+  .music-header { padding: 12px 16px; border-bottom: 1px solid var(--tile-border); display: flex; justify-content: space-between; align-items: center; }
+  .music-title { font-size: 16px; font-weight: 600; }
+  .music-content { flex: 1; padding: 16px; display: flex; align-items: center; justify-content: center; }
+  .music-art { width: 60px; height: 60px; border-radius: 14px; background: #1c1c1e; border: 1px solid var(--tile-border); display: flex; align-items: center; justify-content: center; font-size: 28px; margin-right: 12px; flex-shrink: 0; }
+  .music-info { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .music-track { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .music-artist { font-size: 13px; color: var(--text-secondary); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .music-controls { padding: 8px 16px; display: flex; justify-content: center; gap: 14px; border-top: 1px solid var(--tile-border); }
+  .music-btn { width: 44px; height: 44px; border-radius: 50%; background: #1c1c1e; border: 1px solid var(--tile-border); color: #fff; font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .music-btn:active { background: #2c2c2e; }
+  .music-btn.play { background: var(--spotify-green); color: #000; border: none; }
+
+  .tile-widget { grid-column: 2; grid-row: 2; background: var(--tile-bg); border-radius: 16px; border: 1px solid var(--tile-border); padding: 16px; display: flex; flex-direction: column; justify-content: center; }
+  .widget-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .widget-row:last-child { margin-bottom: 0; }
+  .widget-label { font-size: 13px; color: var(--text-secondary); }
+  .widget-value { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .widget-value.big { font-size: 24px; }
+
+  /* ---------- App Grid ---------- */
+  .app-screen { flex: 1; overflow: hidden; display: flex; flex-direction: column; padding-left: 156px; }
+  .app-header { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid #1c1c1e; flex-shrink: 0; background: #000; }
+  .app-title { font-size: 17px; font-weight: 500; }
+  .back-btn { font-size: 24px; color: #fff; background: none; border: none; padding: 10px; cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+  .back-btn:active { background: #1c1c1e; border-radius: 50%; }
+
+  .pages-container { flex: 1; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+  .page { display: inline-block; width: 100%; height: 100%; vertical-align: top; padding: 30px 24px; scroll-snap-align: center; }
+  .app-grid { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(2, 1fr); gap: 20px; height: 100%; }
+  .app { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+  .app:active { opacity: 0.6; }
+  .app-icon { position: relative; width: 88px; height: 88px; border-radius: 20px; border: 1px solid var(--tile-border); background: var(--tile-bg); margin-bottom: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .app-icon img { width: 100%; height: 100%; object-fit: contain; border-radius: 20px; display: block; }
+  .emoji-fallback { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; align-items: center; justify-content: center; font-size: 38px; }
+  .app-label { font-size: 15px; font-weight: 400; text-align: center; line-height: 1.2; max-width: 100px; }
+  .app.empty .app-icon { color: #666; font-size: 30px; }
+  .app.empty .emoji-fallback { display: flex; }
+
+  .page-indicator { height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0; background: #000; border-top: 1px solid #1c1c1e; padding-bottom: env(safe-area-inset-bottom, 0); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #444; }
+  .dot.active { background: #fff; transform: scale(1.2); }
+
+  /* ---------- Spotify Vollbild ---------- */
+  .spotify-screen { flex: 1; display: flex; flex-direction: column; padding: 30px 30px; overflow-y: auto; padding-left: 156px; }
+  .sp-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .sp-title { font-size: 20px; font-weight: 500; }
+  .album-art { width: 260px; height: 260px; background: #000; border-radius: 24px; margin: 24px auto 30px; display: flex; align-items: center; justify-content: center; border: 1px solid #1c1c1e; }
+  .album-art .icon { font-size: 120px; }
+  .sp-track { font-size: 26px; font-weight: 500; text-align: center; margin-bottom: 6px; }
+  .sp-artist { font-size: 18px; color: var(--text-secondary); text-align: center; margin-bottom: 40px; }
+  .progress { height: 5px; background: #2c2c2e; border-radius: 3px; margin-bottom: 40px; cursor: pointer; position: relative; }
+  .progress-fill { height: 100%; background: var(--spotify-green); width: 0%; border-radius: 3px; }
+  .controls { display: flex; align-items: center; justify-content: center; gap: 50px; margin-bottom: 50px; }
+  .ctrl-btn { width: 80px; height: 80px; border-radius: 50%; background: var(--tile-bg); border: 1px solid var(--tile-border); color: #fff; font-size: 30px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .ctrl-btn:active { background: #2c2c2e; }
+  .ctrl-btn.play { width: 100px; height: 100px; font-size: 38px; background: var(--spotify-green); color: #000; border: none; }
+  .ctrl-btn.play:active { background: var(--spotify-green-dark); }
+  .open-spotify { width: 100%; height: 60px; background: var(--spotify-green); color: #000; border: none; border-radius: 16px; font-size: 17px; font-weight: 600; cursor: pointer; margin-bottom: 12px; }
+  .open-spotify:active { background: var(--spotify-green-dark); }
+  .open-web { width: 100%; height: 56px; background: transparent; color: var(--text-secondary); border: 1px solid var(--tile-border); border-radius: 16px; font-size: 16px; cursor: pointer; margin-bottom: 20px; }
+  .open-web:active { background: #1c1c1e; }
+  .home-tile { width: 100%; height: 56px; background: var(--tile-bg); border: 1px solid var(--tile-border); border-radius: 16px; color: #fff; font-size: 17px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .home-tile:active { background: #2c2c2e; }
+  .sp-hint { font-size: 13px; color: #666; text-align: center; margin-top: auto; line-height: 1.4; }
+  .local-warning { font-size: 12px; color: var(--warning); text-align: center; margin-top: 10px; padding: 8px; background: rgba(255, 204, 0, 0.1); border-radius: 8px; border: 1px solid var(--warning); }
+
+  @media (orientation: landscape) and (min-width: 700px) {
+    .dashboard, .app-screen, .spotify-screen { padding-left: 180px; }
+    .app-icon { width: 100px; height: 100px; font-size: 44px; }
+    header, .app-header { padding: 0 40px; height: 64px; }
+    .clock, .app-title { font-size: 28px; }
+    .page { padding: 40px 40px; }
+    .dashboard-main { padding: 24px 32px 20px; gap: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Dynamic Island (links) -->
+<div class="dynamic-island" id="dynamic-island">
+  <div class="island-row">
+    <span class="island-label">Geschw.</span>
+    <span class="island-value" id="island-speed">--</span>
+    <span class="island-value" style="font-size:12px;color:var(--text-secondary);">km/h</span>
+  </div>
+  <div class="island-divider"></div>
+  <div class="island-row">
+    <span class="island-icon">🔋</span>
+    <span class="island-label">Akku</span>
+    <span class="island-value" id="island-battery">--</span>
+    <span class="island-value" style="font-size:12px;color:var(--text-secondary);">%</span>
+  </div>
+  <div class="island-divider"></div>
+  <div class="island-row">
+    <span class="island-icon">🕐</span>
+    <span class="island-label">Uhrzeit</span>
+    <span class="island-value" id="island-time">00:00</span>
+  </div>
+</div>
+
+<!-- ========== DASHBOARD (CarPlay Home) ========== -->
+<div id="screen-dashboard" class="dashboard active">
+  <header>
+    <div class="clock" id="clock">00:00</div>
+    <div class="status-row">
+      <div class="status-dot" id="gps-dot"></div>
+      <span id="status">GPS sucht…</span>
+    </div>
+  </header>
+  <div class="dashboard-main">
+    <div class="tile-map">
+      <div class="map-header">
+        <div>
+          <div class="map-title">Navigation</div>
+          <div class="map-sub" id="map-sub">Ziel eingeben</div>
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);">📍</div>
+      </div>
+      <div class="map-content">
+        <div class="map-placeholder">Karte laden…<br><small style="opacity:0.6">Öffne Google Maps</small></div>
+      </div>
+    </div>
+
+    <div class="tile-music" onclick="showScreen('spotify')">
+      <div class="music-header">
+        <div class="music-title">Spotify</div>
+        <div style="font-size:12px;color:var(--text-secondary);">♫</div>
+      </div>
+      <div class="music-content">
+        <div class="music-art">🎵</div>
+        <div class="music-info">
+          <div class="music-track" id="np-track">Spotify öffnen</div>
+          <div class="music-artist" id="np-artist">Musik steuern</div>
+        </div>
+      </div>
+      <div class="music-controls">
+        <button class="music-btn" onclick="event.stopPropagation(); spotifyPrev()">⏮</button>
+        <button class="music-btn play" id="np-play" onclick="event.stopPropagation(); togglePlay()">▶</button>
+        <button class="music-btn" onclick="event.stopPropagation(); spotifyNext()">⏭</button>
+      </div>
+    </div>
+
+    <div class="tile-widget">
+      <div class="widget-row">
+        <div class="widget-label">Geschwindigkeit</div>
+        <div class="widget-value big" id="speed">--</div>
+        <div style="font-size:13px;color:var(--text-secondary);">km/h</div>
+      </div>
+      <div class="widget-row">
+        <div class="widget-label">Uhrzeit</div>
+        <div class="widget-value" id="widget-clock">00:00</div>
+      </div>
+      <div class="widget-row">
+        <div class="widget-label">GPS</div>
+        <div class="widget-value" id="widget-gps">Sucht…</div>
+      </div>
+    </div>
+
+    <div class="tile-widget">
+      <div class="widget-row" onclick="showScreen('apps')">
+        <div class="widget-label">Alle Apps</div>
+        <div class="widget-value">📱</div>
+      </div>
+      <div class="widget-row" onclick="location.href='tel:'">
+        <div class="widget-label">Telefon</div>
+        <div class="widget-value">📞</div>
+      </div>
+      <div class="widget-row" onclick="alert('Nachrichten')">
+        <div class="widget-label">Nachrichten</div>
+        <div class="widget-value">💬</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== APP GRID ========== -->
+<div id="screen-apps" class="app-screen">
+  <div class="app-header">
+    <button class="back-btn" onclick="showScreen('dashboard')">←</button>
+    <div class="app-title">Apps</div>
+    <div style="min-width: 44px;"></div>
+  </div>
+  <div class="pages-container" id="pages">
+    <div class="page">
+      <div class="app-grid">
+        <div class="app" onclick="location.href='https://www.google.com/maps'">
+          <div class="app-icon">
+            <img src="img/icons/maps.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">🗺️</span>
+          </div>
+          <div class="app-label">Maps</div>
+        </div>
+        <div class="app" onclick="location.href='tel:'">
+          <div class="app-icon">
+            <img src="img/icons/telefon.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">📞</span>
+          </div>
+          <div class="app-label">Telefon</div>
+        </div>
+        <div class="app" onclick="showScreen('spotify')">
+          <div class="app-icon">
+            <img src="img/icons/spotify.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">🎵</span>
+          </div>
+          <div class="app-label">Spotify</div>
+        </div>
+        <div class="app" onclick="openApp('blitzer')">
+          <div class="app-icon">
+            <img src="img/icons/blitzer.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">📸</span>
+          </div>
+          <div class="app-label">Blitzer</div>
+        </div>
+        <div class="app" onclick="alert('Nachrichten')">
+          <div class="app-icon">
+            <img src="img/icons/nachrichten.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">💬</span>
+          </div>
+          <div class="app-label">Nachrichten</div>
+        </div>
+        <div class="app" onclick="alert('Notizen')">
+          <div class="app-icon">
+            <img src="img/icons/notizen.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">📝</span>
+          </div>
+          <div class="app-label">Notizen</div>
+        </div>
+        <div class="app" onclick="alert('Kalender')">
+          <div class="app-icon">
+            <img src="img/icons/kalender.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">📅</span>
+          </div>
+          <div class="app-label">Kalender</div>
+        </div>
+        <div class="app" onclick="alert('Einstellungen')">
+          <div class="app-icon">
+            <img src="img/icons/einstellungen.png" onerror="iconFallback(this)">
+            <span class="emoji-fallback">⚙️</span>
+          </div>
+          <div class="app-label">Einstellungen</div>
+        </div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="app-grid">
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+        <div class="app empty"><div class="app-icon"><span class="emoji-fallback">?</span></div><div class="app-label">Leer</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="page-indicator" id="indicator">
+    <div class="dot active" data-page="0"></div>
+    <div class="dot" data-page="1"></div>
+  </div>
+</div>
+
+<!-- ========== SPOTIFY VOLLBILD ========== -->
+<div id="screen-spotify" class="spotify-screen">
+  <div class="sp-header">
+    <button class="back-btn" onclick="showScreen('dashboard')">←</button>
+    <div class="sp-title">Spotify</div>
+    <div style="min-width: 44px;"></div>
+  </div>
+  <div class="album-art">
+    <div class="icon">🎵</div>
+  </div>
+  <div class="sp-track" id="sp-track">Unbekannter Song</div>
+  <div class="sp-artist" id="sp-artist">Unbekannter Künstler</div>
+  <div class="progress">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" onclick="spotifyPrev()">⏮</button>
+    <button class="ctrl-btn play" id="btn-play" onclick="togglePlay()">▶</button>
+    <button class="ctrl-btn" onclick="spotifyNext()">⏭</button>
+  </div>
+  <button class="open-spotify" onclick="openSpotifyApp()">In Spotify-App öffnen</button>
+  <button class="open-web" onclick="openSpotifyWeb()">Spotify Web-Player</button>
+  <div class="home-tile" onclick="showScreen('dashboard')">← Hauptmenü</div>
+  <div class="sp-hint">Hinweis: Aus dem Browser kann die Spotify-App nicht direkt ferngesteuert werden. Nutze die App-Steuerung auf dem iPhone selbst.</div>
+  <div class="local-warning" id="local-warning" style="display:none;">⚠️ Lokaler Test: App-Links funktionieren erst, wenn die Datei online (https) gehostet ist.</div>
+</div>
+
+<script>
+  /* Bilder-Fallback auf Emoji */
+  function iconFallback(img) {
+    img.style.display = 'none';
+    const fallback = img.parentElement.querySelector('.emoji-fallback');
+    if (fallback) fallback.style.display = 'flex';
+  }
+
+  /* Bildschirm wechseln */
+  function showScreen(name) {
+    document.querySelectorAll('.dashboard, .app-screen, .spotify-screen').forEach(s => s.classList.remove('active'));
+    const target = document.getElementById('screen-' + name);
+    if (target) target.classList.add('active');
+  }
+
+  function openApp(name) {
+    if (name === 'blitzer') alert('Blitzer');
+  }
+
+  /* Uhrzeit */
+  function tick() {
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+    document.getElementById('clock').textContent = timeStr;
+    document.getElementById('widget-clock').textContent = timeStr;
+    document.getElementById('island-time').textContent = timeStr;
+  }
+  setInterval(tick, 1000);
+  tick();
+
+  /* GPS */
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(p => {
+      const kmh = Math.round((p.coords.speed || 0) * 3.6);
+      document.getElementById('speed').textContent = kmh;
+      document.getElementById('island-speed').textContent = kmh;
+      document.getElementById('status').textContent = kmh + ' km/h';
+      document.getElementById('widget-gps').textContent = 'Aktiv';
+      document.getElementById('gps-dot').style.background = '#34c759';
+    }, e => {
+      document.getElementById('status').textContent = 'GPS nicht verfügbar';
+      document.getElementById('widget-gps').textContent = 'Inaktiv';
+      document.getElementById('gps-dot').style.background = '#ff3b30';
+    }, {enableHighAccuracy: true});
+  }
+
+  /* Akku */
+  const batteryEl = document.getElementById('island-battery');
+  function setBattery(val) { batteryEl.textContent = Math.round(val); }
+  if (navigator.getBattery) {
+    navigator.getBattery().then(battery => {
+      function updateBattery() { setBattery(battery.level * 100); }
+      updateBattery();
+      battery.addEventListener('levelchange', updateBattery);
+    }).catch(() => { fallbackBattery(); });
+  } else {
+    fallbackBattery();
+  }
+  function fallbackBattery() {
+    let simulated = 85;
+    setInterval(() => { setBattery(simulated); }, 5000);
+  }
+
+  /* Hinweis anzeigen wenn lokal geöffnet (file://) */
+  if (window.location.protocol === 'file:') {
+    document.getElementById('local-warning').style.display = 'block';
+  }
+
+  /* Spotify Demo-Steuerung */
+  let isPlaying = false;
+  const demoTracks = [
+    { name: 'Blinding Lights', artist: 'The Weeknd' },
+    { name: 'Levitating', artist: 'Dua Lipa' },
+    { name: 'Save Your Tears', artist: 'The Weeknd' },
+    { name: 'Starboy', artist: 'The Weeknd' },
+    { name: 'Cold Heart', artist: 'Elton John & Dua Lipa' },
+  ];
+  let trackIndex = 0;
+
+  function updateTrack() {
+    const t = demoTracks[trackIndex];
+    ['np-track', 'sp-track'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = t.name; });
+    ['np-artist', 'sp-artist'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = t.artist; });
+  }
+
+  function togglePlay() {
+    isPlaying = !isPlaying;
+    ['np-play', 'btn-play'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = isPlaying ? '⏸' : '▶';
+    });
+  }
+
+  function spotifyNext() {
+    trackIndex = (trackIndex + 1) % demoTracks.length;
+    updateTrack();
+    isPlaying = true;
+    togglePlay();
+    document.getElementById('progress-fill').style.width = '0%';
+  }
+
+  function spotifyPrev() {
+    trackIndex = (trackIndex - 1 + demoTracks.length) % demoTracks.length;
+    updateTrack();
+    isPlaying = true;
+    togglePlay();
+    document.getElementById('progress-fill').style.width = '0%';
+  }
+
+  setInterval(() => {
+    if (isPlaying) {
+      const fill = document.getElementById('progress-fill');
+      let w = parseFloat(fill.style.width || 0);
+      w += 1;
+      if (w > 100) w = 0;
+      fill.style.width = w + '%';
+    }
+  }, 500);
+
+  /* Spotify App öffnen – nur online (https) zuverlässig */
+  function openSpotifyApp() {
+    if (window.location.protocol === 'file:') {
+      alert('⚠️ Lokaler Test:\n\nApp-Links (spotify://) funktionieren auf dem iPhone nicht aus lokalen Dateien.\n\nBitte die Datei online stellen (z. B. GitHub Pages oder Netlify) und dann in Safari öffnen.');
+      return;
+    }
+    window.location.href = 'spotify://';
+    setTimeout(() => { location.href = 'https://open.spotify.com/'; }, 1500);
+  }
+
+  function openSpotifyWeb() {
+    location.href = 'https://open.spotify.com/';
+  }
+
+  /* Seiten-Sliden im App-Grid */
+  const pagesContainer = document.getElementById('pages');
+  const dots = document.querySelectorAll('.dot');
+  let currentPage = 0;
+  const totalPages = 2;
+
+  function goToPage(index) {
+    if (index < 0) index = 0;
+    if (index >= totalPages) index = totalPages - 1;
+    currentPage = index;
+    pagesContainer.scrollTo({ left: currentPage * pagesContainer.clientWidth, behavior: 'smooth' });
+    updateDots();
+  }
+
+  function updateDots() {
+    dots.forEach((dot, i) => dot.classList.toggle('active', i === currentPage));
+  }
+
+  dots.forEach(dot => dot.addEventListener('click', () => goToPage(parseInt(dot.dataset.page))));
+
+  pagesContainer.addEventListener('scroll', () => {
+    const page = Math.round(pagesContainer.scrollLeft / pagesContainer.clientWidth);
+    if (page !== currentPage) {
+      currentPage = page;
+      updateDots();
+    }
+  });
+
+  let touchStartX = 0;
+  pagesContainer.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, {passive: true});
+  pagesContainer.addEventListener('touchend', e => {
+    const touchEndX = e.changedTouches[0].clientX;
+    const diff = touchStartX - touchEndX;
+    if (Math.abs(diff) > 50) {
+      goToPage(currentPage + (diff > 0 ? 1 : -1));
+    }
+  });
+</script>
+</body>
+</html>
