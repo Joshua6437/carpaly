@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Roller CarPlay</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="CarPlay">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@400;500;600&family=SF+Pro+Text:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{--bg:#000;--tile:#1c1c1e;--border:#2c2c2e;--accent:#007aff;--spotify:#1db954;--text:#fff;--muted:#a6a6a6;--island:#1c1c1e;--island-border:#2c2c2e}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;background:var(--bg);color:var(--text);font-family:"SF Pro Text",-apple-system,BlinkMacSystemFont,"Sego UI",sans-serif;overflow:hidden}
+  header{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--border);background:#000;z-index:10}
+  .clock{font-size:20px;font-variant-numeric:tabular-nums;font-weight:400}
+  .status-row{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+  .dot{width:6px;height:6px;border-radius:50%;background:#34c759}
+  .lang-btn{font-size:18px;background:none;border:none;color:#fff;cursor:pointer;padding:4px}
+  .lang-btn:active{background:var(--tile);border-radius:50%}
+  .lang-dropdown{position:fixed;top:60px;right:20px;background:var(--tile);border:1px solid var(--border);border-radius:12px;padding:8px;z-index:30;display:none;box-shadow:0 10px 30px rgba(0,0,0,0.5)}
+  .lang-dropdown.active{display:block}
+  .lang-opt{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;color:#fff;font-size:15px}
+  .lang-opt:active{background:#2c2c2e}
+  .lang-opt.active{color:var(--accent);font-weight:500}
+  .island{position:fixed;left:12px;top:60px;width:130px;background:var(--island);border:1px solid var(--island-border);border-radius:30px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,0.5);backdrop-filter:blur(10px)}
+  .island-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .island-label{font-size:11px;color:var(--muted);font-weight:400;white-space:nowrap}
+  .island-val{font-size:14px;font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
+  .island-icon{font-size:16px;width:16px;text-align:center}
+  .island-div{height:1px;background:var(--island-border);width:100%}
+  @media(orientation:landscape) and (min-width:700px){.island{left:20px;top:74px;width:150px;padding:12px 16px;border-radius:34px}.island-val{font-size:16px}.island-label{font-size:12px}}
+  .dashboard{flex:1;overflow:hidden;display:flex;flex-direction:column;padding-left:156px}
+  .d-main{flex:1;padding:12px;display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:12px;overflow-y:auto}
+  .t-map{grid-column:1;grid-row:1/-1;background:#0a0a0a;border-radius:16px;border:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+  .map-h{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,0.3)}
+  .map-t{font-size:16px;font-weight:600}
+  .map-s{font-size:13px;color:var(--muted);margin-top:2px}
+  .map-c{flex:1;display:flex;align-items:center;justify-content:center;background:#050505}
+  #map{width:100%;height:100%;background:#050505}
+  .leaflet-container{font-family:"SF Pro Text",-apple-system,BlinkMacSystemFont,"Sego UI",sans-serif}
+  .t-music{grid-column:2;grid-row:1;background:var(--tile);border-radius:16px;border:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;cursor:pointer}
+  .t-music:active{background:#2a2a2a}
+  .m-h{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  .m-t{font-size:16px;font-weight:600}
+  .m-c{flex:1;padding:16px;display:flex;align-items:center;justify-content:center}
+  .m-art{width:60px;height:60px;border-radius:14px;background:#1c1c1e;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:28px;margin-right:12px;flex-shrink:0}
+  .m-info{display:flex;flex-direction:column;justify-content:center;min-width:0}
+  .m-track{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m-artist{font-size:13px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m-ctrl{padding:8px 16px;display:flex;justify-content:center;gap:14px;border-top:1px solid var(--border)}
+  .m-btn{width:44px;height:44px;border-radius:50%;background:#1c1c1e;border:1px solid var(--border);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .m-btn:active{background:#2c2c2e}
+  .m-btn.play{background:var(--spotify);color:#000;border:none}
+  .t-widget{grid-column:2;grid-row:2;background:var(--tile);border-radius:16px;border:1px solid var(--border);padding:16px;display:flex;flex-direction:column;justify-content:center}
+  .w-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .w-row:last-child{margin-bottom:0}
+  .w-l{font-size:13px;color:var(--muted)}
+  .w-v{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}
+  .w-v.big{font-size:24px}
+  .app-screen{flex:1;overflow:hidden;display:flex;flex-direction:column;padding-left:156px}
+  .a-h{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--border);background:#000}
+  .a-t{font-size:17px;font-weight:500}
+  .back{font-size:24px;color:#fff;background:none;border:none;padding:10px;cursor:pointer;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center}
+  .back:active{background:var(--tile);border-radius:50%}
+  .pages{flex:1;overflow-x:scroll;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;display:flex;touch-action:none}
+  .page{flex:0 0 auto;width:100%;height:100%;padding:24px;scroll-snap-align:center;display:flex;flex-direction:column}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(2,1fr);gap:16px;height:100%}
+  .app{display:flex;flex-direction:column;align-items:center;cursor:pointer}
+  .app:active{opacity:0.6}
+  .a-icon{position:relative;width:88px;height:88px;border-radius:20px;border:1px solid var(--border);background:var(--tile);margin-bottom:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .a-icon img{width:100%;height:100%;object-fit:contain;border-radius:20px;display:block}
+  .emoji{position:absolute;top:0;left:0;width:100%;height:100%;display:none;align-items:center;justify-content:center;font-size:38px}
+  .a-l{font-size:14px;font-weight:400;text-align:center;line-height:1.2;max-width:100px}
+  .app.empty .a-icon{color:#666;font-size:30px}
+  .app.empty .emoji{display:flex}
+  .indicator{height:40px;display:flex;align-items:center;justify-content:center;gap:8px;background:#000;border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom,0)}
+  .d{width:8px;height:8px;border-radius:50%;background:#444}
+  .d.active{background:#fff;transform:scale(1.2)}
+  .spotify{flex:1;display:flex;flex-direction:column;padding:24px 30px;overflow-y:auto;padding-left:156px}
+  .sp-h{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .sp-t{font-size:20px;font-weight:500}
+  .art{width:260px;height:260px;background:#000;border-radius:24px;margin:20px auto 24px;display:flex;align-items:center;justify-content:center;border:1px solid #1c1c1e}
+  .art .ic{font-size:120px}
+  .sp-track{font-size:26px;font-weight:500;text-align:center;margin-bottom:6px}
+  .sp-artist{font-size:18px;color:var(--muted);text-align:center;margin-bottom:32px}
+  .prog{height:5px;background:#2c2c2e;border-radius:3px;margin-bottom:40px;cursor:pointer;position:relative}
+  .prog-fill{height:100%;background:var(--spotify);width:0%;border-radius:3px}
+  .ctrls{display:flex;align-items:center;justify-content:center;gap:50px;margin-bottom:40px}
+  .c-btn{width:80px;height:80px;border-radius:50%;background:var(--tile);border:1px solid var(--border);color:#fff;font-size:30px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .c-btn:active{background:#2c2c2e}
+  .c-btn.play{width:100px;height:100px;font-size:38px;background:var(--spotify);color:#000;border:none}
+  .c-btn.play:active{background:#1aa34a}
+  .open-sp{width:100%;height:60px;background:var(--spotify);color:#000;border:none;border-radius:16px;font-size:17px;font-weight:600;cursor:pointer;margin-bottom:12px}
+  .open-sp:active{background:#1aa34a}
+  .open-web{width:100%;height:56px;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:16px;font-size:16px;cursor:pointer;margin-bottom:20px}
+  .open-web:active{background:#1c1c1e}
+  .home{width:100%;height:56px;background:var(--tile);border:1px solid var(--border);border-radius:16px;color:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .home:active{background:#2c2c2e}
+  .sp-hint{font-size:13px;color:#666;text-align:center;margin-top:auto;line-height:1.4}
+  .warn{font-size:12px;color:#ffcc00;text-align:center;margin-top:10px;padding:8px;background:rgba(255,204,0,0.1);border-radius:8px;border:1px solid #ffcc00}
+</style>
+</head>
+<body>
+<div class="island" id="island">
+ <div class="island-row"><span class="island-label" data-de="Geschw." data-en="Speed">Geschw.</span><span class="island-val" id="is-spd">--</span><span class="island-val" style="font-size:12px;color:var(--muted);" data-de="km/h" data-en="km/h">km/h</span></div>
+ <div class="island-div"></div>
+ <div class="island-row"><span class="island-icon">🔋</span><span class="island-label" data-de="Akku" data-en="Battery">Akku</span><span class="island-val" id="is-bat">--</span><span class="island-val" style="font-size:12px;color:var(--muted);">%</span></div>
+ <div class="island-div"></div>
+ <div class="island-row"><span class="island-icon">🕐</span><span class="island-label" data-de="Uhrzeit" data-en="Time">Uhrzeit</span><span class="island-val" id="is-time">00:00</span></div>
+</div>
+<div id="screen-dashboard" class="dashboard active">
+ <header><div class="clock" id="clock">00:00</div><div class="status-row"><div class="dot" id="gps-dot"></div><span id="status" data-de="GPS sucht…" data-en="GPS searching…">GPS sucht…</span><button class="lang-btn" id="lang-toggle" onclick="toggleLang()">🌐</button></div></header>
+ <div class="d-main">
+  <div class="t-map"><div class="map-h"><div><div class="map-t" data-de="Navigation" data-en="Navigation">Navigation</div><div class="map-s" id="map-sub" data-de="Ziel eingeben" data-en="Enter destination">Ziel eingeben</div></div><div style="font-size:12px;color:var(--muted);">📍</div></div><div class="map-c"><div id="map"></div></div></div>
+  <div class="t-music" onclick="show('spotify')"><div class="m-h"><div class="m-t" data-de="Spotify" data-en="Spotify">Spotify</div><div style="font-size:12px;color:var(--muted);">♫</div></div><div class="m-c"><div class="m-art">🎵</div><div class="m-info"><div class="m-track" id="np-track" data-de="Spotify öffnen" data-en="Open Spotify">Spotify öffnen</div><div class="m-artist" id="np-artist" data-de="Musik steuern" data-en="Control music">Musik steuern</div></div></div><div class="m-ctrl"><button class="m-btn" onclick="evStop();prev()">⏮</button><button class="m-btn play" id="np-play" onclick="evStop();toggle()">▶</button><button class="m-btn" onclick="evStop();next()">⏭</button></div></div>
+  <div class="t-widget"><div class="w-row"><div class="w-l" data-de="Geschwindigkeit" data-en="Speed">Geschwindigkeit</div><div class="w-v big" id="speed">--</div><div style="font-size:13px;color:var(--muted);" data-de="km/h" data-en="km/h">km/h</div></div><div class="w-row"><div class="w-l" data-de="Uhrzeit" data-en="Time">Uhrzeit</div><div class="w-v" id="w-clock">00:00</div></div><div class="w-row"><div class="w-l" data-de="GPS" data-en="GPS">GPS</div><div class="w-v" id="w-gps" data-de="Sucht…" data-en="Searching…">Sucht…</div></div></div>
+  <div class="t-widget"><div class="w-row" onclick="show('apps')"><div class="w-l" data-de="Alle Apps" data-en="All Apps">Alle Apps</div><div class="w-v">📱</div></div><div class="w-row" onclick="loc('tel:')"><div class="w-l" data-de="Telefon" data-en="Phone">Telefon</div><div class="w-v">📞</div></div><div class="w-row" onclick="alert('Nachrichten')"><div class="w-l" data-de="Nachrichten" data-en="Messages">Nachrichten</div><div class="w-v">💬</div></div></div>
+ </div>
+</div>
+ <div class="t-widget"><div class="w-row" onclick="show('apps')"><div class="w-l" data-de="Alle Apps" data-en="All Apps">Alle Apps</div><div class="w-v">📱</div></div><div class="w-row" onclick="loc('tel:')"><div class="w-l" data-de="Telefon" data-en="Phone">Telefon</div><div class="w-v">📞</div></div><div class="w-row" onclick="alert('Nachrichten')"><div class="w-l" data-de="Nachrichten" data-en="Messages">Nachrichten</div><div class="w-v">💬</div></div></div>
+ </div>
+</div>
+<div id="screen-apps" class="app-screen">
+ <div class="a-h"><button class="back" onclick="show('dashboard')">←</button><div class="a-t" data-de="Apps" data-en="Apps">Apps</div><div style="min-width:44px;"></div></div>
+ <div class="pages" id="pages">
+ <div class="page"><div class="grid">
+  <div class="app" onclick="loc('https://www.google.com/maps')"><div class="a-icon"><img src="img/icons/maps.png" onerror="fb(this)"><span class="emoji">🗺️</span></div><div class="a-l" data-de="Maps" data-en="Maps">Maps</div></div>
+  <div class="app" onclick="loc('tel:')"><div class="a-icon"><img src="img/icons/telefon.png" onerror="fb(this)"><span class="emoji">📞</span></div><div class="a-l" data-de="Telefon" data-en="Phone">Telefon</div></div>
+  <div class="app" onclick="show('spotify')"><div class="a-icon"><img src="img/icons/spotify.png" onerror="fb(this)"><span class="emoji">🎵</span></div><div class="a-l" data-de="Spotify" data-en="Spotify">Spotify</div></div>
+  <div class="app" onclick="openApp('blitzer')"><div class="a-icon"><img src="img/icons/blitzer.png" onerror="fb(this)"><span class="emoji">📸</span></div><div class="a-l" data-de="Blitzer" data-en="Speed Cameras">Blitzer</div></div>
+  <div class="app" onclick="alert('Nachrichten')"><div class="a-icon"><img src="img/icons/nachrichten.png" onerror="fb(this)"><span class="emoji">💬</span></div><div class="a-l" data-de="Nachrichten" data-en="Messages">Nachrichten</div></div>
+  <div class="app" onclick="alert('Notizen')"><div class="a-icon"><img src="img/icons/notizen.png" onerror="fb(this)"><span class="emoji">📝</span></div><div class="a-l" data-de="Notizen" data-en="Notes">Notizen</div></div>
+  <div class="app" onclick="alert('Kalender')"><div class="a-icon"><img src="img/icons/kalender.png" onerror="fb(this)"><span class="emoji">📅</span></div><div class="a-l" data-de="Kalender" data-en="Calendar">Kalender</div></div>
+  <div class="app" onclick="alert('Einstellungen')"><div class="a-icon"><img src="img/icons/einstellungen.png" onerror="fb(this)"><span class="emoji">⚙️</span></div><div class="a-l" data-de="Einstellungen" data-en="Settings">Einstellungen</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+ </div></div>
+ <div class="page"><div class="grid">
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+  <div class="app empty"><div class="a-icon"><span class="emoji">?</span></div><div class="a-l">Leer</div></div>
+ </div></div>
+ </div>
+ <div class="indicator" id="indicator"><div class="d active" data-page="0"></div><div class="d" data-page="1"></div></div>
+</div>
+<div id="screen-spotify" class="spotify">
+ <div class="sp-h"><button class="back" onclick="show('dashboard')">←</button><div class="sp-t" data-de="Spotify" data-en="Spotify">Spotify</div><div style="min-width:44px;"></div></div>
+ <div class="art"><div class="ic">🎵</div></div>
+ <div class="sp-track" id="sp-track" data-de="Unbekannter Song" data-en="Unknown Song">Unbekannter Song</div>
+ <div class="sp-artist" id="sp-artist" data-de="Unbekannter Künstler" data-en="Unknown Artist">Unbekannter Künstler</div>
+ <div class="prog"><div class="prog-fill" id="prog-fill"></div></div>
+ <div class="ctrls"><button class="c-btn" onclick="prev()">⏮</button><button class="c-btn play" id="btn-play" onclick="toggle()">▶</button><button class="c-btn" onclick="next()">⏭</button></div>
+ <button class="open-sp" onclick="openSpotify()" data-de="In Spotify-App öffnen" data-en="Open in Spotify App">In Spotify-App öffnen</button>
+ <button class="open-web" onclick="openWeb()" data-de="Spotify Web-Player" data-en="Spotify Web Player">Spotify Web-Player</button>
+ <div class="home" onclick="show('dashboard')" data-de="← Hauptmenü" data-en="← Home">← Hauptmenü</div>
+ <div class="sp-hint" data-de="Hinweis: Aus dem Browser kann die Spotify-App nicht direkt ferngesteuert werden. Nutze die App-Steuerung auf dem iPhone selbst." data-en="Note: The Spotify app cannot be remote-controlled from the browser. Use the app controls on your iPhone directly.">Hinweis: Aus dem Browser kann die Spotify-App nicht direkt ferngesteuert werden. Nutze die App-Steuerung auf dem iPhone selbst.</div>
+ <div class="warn" id="warn" style="display:none;">⚠️ Lokaler Test: App-Links funktionieren erst, wenn die Datei online (https) gehostet ist.</div>
+</div>
+<div class="lang-dropdown" id="lang-dropdown"><div class="lang-opt active" onclick="setLang('de')">🇩🇪 Deutsch</div><div class="lang-opt" onclick="setLang('en')">🇬🇧 English</div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+function fb(i){i.style.display='none';const f=i.parentElement.querySelector('.emoji');if(f)f.style.display='flex'}
+function evStop(e){e.stopPropagation()}
+function show(n){document.querySelectorAll('.dashboard,.app-screen,.spotify').forEach(s=>s.classList.remove('active'));document.getElementById('screen-'+n).classList.add('active')}
+function openApp(n){if(n==='blitzer')alert('Blitzer')}
+function loc(u){location.href=u}
+let lang='de';
+const tr={de:{'Geschw.':'Geschw.','km/h':'km/h','Akku':'Akku','Battery':'Akku','Uhrzeit':'Uhrzeit','Time':'Uhrzeit','GPS sucht…':'GPS sucht…','GPS searching…':'GPS sucht…','Navigation':'Navigation','Enter destination':'Ziel eingeben','Ziel eingeben':'Ziel eingeben','Loading map… Open Google Maps':'Karte laden… Öffne Google Maps','Spotify':'Spotify','Open Spotify':'Spotify öffnen','Spotify öffnen':'Spotify öffnen','Control music':'Musik steuern','Musik steuern':'Musik steuern','Speed':'Geschwindigkeit','Geschwindigkeit':'Geschwindigkeit','Time':'Uhrzeit','GPS':'GPS','Searching…':'Sucht…','Sucht…':'Sucht…','All Apps':'Alle Apps','Alle Apps':'Alle Apps','Phone':'Telefon','Telefon':'Telefon','Messages':'Nachrichten','Nachrichten':'Nachrichten','Apps':'Apps','Maps':'Maps','Speed Cameras':'Blitzer','Blitzer':'Blitzer','Notes':'Notizen','Notizen':'Notizen','Calendar':'Kalender','Kalender':'Calendar','Settings':'Einstellungen','Einstellungen':'Einstellungen','Leer':'Leer','Unknown Song':'Unbekannter Song','Unbekannter Song':'Unbekannter Song','Unknown Artist':'Unbekannter Künstler','Unbekannter Künstler':'Unbekannter Künstler','Open in Spotify App':'In Spotify-App öffnen','In Spotify-App öffnen':'In Spotify-App öffnen','Spotify Web Player':'Spotify Web-Player','Spotify Web-Player':'Spotify Web-Player','← Home':'← Hauptmenü','← Hauptmenü':'← Hauptmenü','Hinweis: Aus dem Browser kann die Spotify-App nicht direkt ferngesteuert werden. Nutze die App-Steuerung auf dem iPhone selbst.':'Hinweis: Aus dem Browser kann die Spotify-App nicht direkt ferngesteuert werden. Nutze die App-Steuerung auf dem iPhone selbst.'},en:{'Geschw.':'Speed','km/h':'km/h','Akku':'Battery','Battery':'Battery','Uhrzeit':'Time','Time':'Time','GPS sucht…':'GPS searching…','GPS searching…':'GPS searching…','Navigation':'Navigation','Enter destination':'Enter destination','Ziel eingeben':'Enter destination','Loading map… Open Google Maps':'Loading map… Open Google Maps','Karte laden… Öffne Google Maps':'Loading map… Open Google Maps','Spotify':'Spotify','Open Spotify':'Open Spotify','Spotify öffnen':'Open Spotify','Control music':'Control music','Musik steuern':'Control music','Speed':'Speed','Geschwindigkeit':'Speed','Time':'Time','Uhrzeit':'Time','GPS':'GPS','Searching…':'Searching…','Sucht…':'Searching…','All Apps':'All Apps','Alle Apps':'All Apps','Phone':'Phone','Telefon':'Phone','Messages':'Messages','Nachrichten':'Messages','Apps':'Apps','Maps':'Maps','Speed Cameras':'Speed Cameras','Blitzer':'Speed Cameras','Notes':'Notes','Notizen':'Notes','Calendar':'Calendar','Kalender':'Calendar','Settings':'Settings','Einstellungen':'Settings','Leer':'Empty','Unknown Song':'Unknown Song','Unbekannter Song':'Unknown Song','Unknown Artist':'Unknown Artist','Unbekannter Künstler':'Unknown Artist','Open in Spotify App':'Open in Spotify App','In Spotify-App öffnen':'Open in Spotify App','Spotify Web Player':'Spotify Web Player','Spotify Web-Player':'Spotify Web Player','← Home':'← Home','← Hauptmenü':'← Home','Hinweis: Aus dem Browser kann die Spotify-App nicht direkt ferngesteuert werden. Nutze die App-Steuerung auf dem iPhone selbst.':'Note: The Spotify app cannot be remote-controlled from the browser. Use the app controls on your iPhone directly.'}}
+function toggleLang(){document.getElementById('lang-dropdown').classList.toggle('active')}
+function setLang(l){lang=l;document.getElementById('lang-dropdown').classList.remove('active');document.querySelectorAll('.lang-opt').forEach(o=>o.classList.toggle('active',(l==='de'&&o.textContent.includes('Deutsch'))||(l==='en'&&o.textContent.includes('English'))));document.querySelectorAll('[data-de][data-en]').forEach(el=>{el.textContent=l==='de'?el.getAttribute('data-de'):el.getAttribute('data-en')})}
+document.addEventListener('click',e=>{const dd=document.getElementById('lang-dropdown');const t=document.getElementById('lang-toggle');if(!dd.contains(e.target)&&!t.contains(e.target))dd.classList.remove('active')})
+function tick(){const n=new Date();const ts=n.toLocaleTimeString(lang==='de'?'de-DE':'en-EN',{hour:'2-digit',minute:'2-digit'});document.getElementById('clock').textContent=ts;document.getElementById('w-clock').textContent=ts;document.getElementById('is-time').textContent=ts}
+setInterval(tick,1000);tick()
+let map,marker;
+function initMap(){
+ if(map)return;
+ map=L.map('map',{zoomControl:false,attributionControl:false}).setView([51.1657,10.4515],6);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+ marker=L.circleMarker([51.1657,10.4515],{color:'#007aff',fillColor:'#007aff',fillOpacity:0.6,radius:8}).addTo(map);
+}
+function updateMap(lat,lon){
+ if(!map)initMap();
+ map.setView([lat,lon],14,{animate:true});
+ marker.setLatLng([lat,lon]);
+}
+if(navigator.geolocation){navigator.geolocation.watchPosition(p=>{const kmh=Math.round((p.coords.speed||0)*3.6);const lat=p.coords.latitude;const lon=p.coords.longitude;document.getElementById('speed').textContent=kmh;document.getElementById('is-spd').textContent=kmh;document.getElementById('status').textContent=kmh+' km/h';document.getElementById('w-gps').textContent='Aktiv';document.getElementById('gps-dot').style.background='#34c759';updateMap(lat,lon)},e=>{document.getElementById('status').textContent='GPS nicht verfügbar';document.getElementById('w-gps').textContent='Inaktiv';document.getElementById('gps-dot').style.background='#ff3b30'},{enableHighAccuracy:true})}
+const be=document.getElementById('is-bat');function sb(v){be.textContent=Math.round(v)}
+if(navigator.getBattery){navigator.getBattery().then(b=>{function ub(){sb(b.level*100)}ub();b.addEventListener('levelchange',ub)}).catch(()=>{fbBattery()})}else{fbBattery()}
+function fbBattery(){let s=85;setInterval(()=>sb(s),5000)}
+if(location.protocol==='file:')document.getElementById('warn').style.display='block'
+let playing=false;const tracks=[{name:'Blinding Lights',artist:'The Weeknd'},{name:'Levitating',artist:'Dua Lipa'},{name:'Save Your Tears',artist:'The Weeknd'},{name:'Starboy',artist:'The Weeknd'},{name:'Cold Heart',artist:'Elton John & Dua Lipa'}];let ti=0
+function updT(){const t=tracks[ti];['np-track','sp-track'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=t.name});['np-artist','sp-artist'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=t.artist})}
+function toggle(){playing=!playing;['np-play','btn-play'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=playing?'⏸':'▶'})}
+function next(){ti=(ti+1)%tracks.length;updT();playing=true;toggle();document.getElementById('prog-fill').style.width='0%'}
+function prev(){ti=(ti-1+tracks.length)%tracks.length;updT();playing=true;toggle();document.getElementById('prog-fill').style.width='0%'}
+setInterval(()=>{if(playing){const f=document.getElementById('prog-fill');let w=parseFloat(f.style.width||0);w+=1;if(w>100)w=0;f.style.width=w+'%'}},500)
+function openSpotify(){if(location.protocol==='file:'){alert('⚠️ Lokaler Test:\n\nApp-Links (spotify://) funktionieren auf dem iPhone nicht aus lokalen Dateien.\n\nBitte die Datei online stellen (z. B. GitHub Pages oder Netlify) und dann in Safari öffnen.');return}location.href='spotify://';setTimeout(()=>location.href='https://open.spotify.com/',1500)}
+function openWeb(){location.href='https://open.spotify.com/'}
+const pc=document.getElementById('pages');const ds=document.querySelectorAll('.d');let cp=0;const tp=2
+function gp(i){if(i<0)i=0;if(i>=tp)i=tp-1;cp=i;pc.scrollTo({left:cp*pc.clientWidth,behavior:'smooth'});ud()}
+function ud(){ds.forEach((d,i)=>d.classList.toggle('active',i===cp))}
+ds.forEach(d=>d.addEventListener('click',()=>gp(parseInt(d.dataset.page))))
+pc.addEventListener('scroll',()=>{const p=Math.round(pc.scrollLeft/pc.clientWidth);if(p!==cp){cp=p;ud()}})
+let tsx=0,tsy=0;pc.addEventListener('touchstart',e=>{tsx=e.touches[0].clientX;tsy=e.touches[0].clientY},{passive:true})
+pc.addEventListener('touchend',e=>{const tex=e.changedTouches[0].clientX;const tey=e.changedTouches[0].clientY;const dx=tsx-tex;const dy=Math.abs(tsy-tey);if(Math.abs(dx)>60&&dy<100)gp(cp+(dx>0?1:-1))})
+</script>
+</body>
+</html>
